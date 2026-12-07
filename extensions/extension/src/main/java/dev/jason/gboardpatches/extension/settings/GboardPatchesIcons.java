@@ -37,6 +37,7 @@ public final class GboardPatchesIcons {
     public static final int PIN_FILLED = 22;
     public static final int PIN_OUTLINED = 23;
     public static final int DELETE = 24;
+    public static final int MIC = 25;
 
     private static final float VIEWPORT = 24f;
 
@@ -122,6 +123,10 @@ public final class GboardPatchesIcons {
                 return "M14,4v5c0,1.12 0.37,2.16 1,3H9c0.65,-0.86 1,-1.9 1,-3V4H14M17,2H7C6.45,2 6,2.45 6,3c0,0.55 0.45,1 1,1h1v5c0,1.66 -1.34,3 -3,3v2h5.97v7l1,1l1,-1v-7H19v-2c-1.66,0 -3,-1.34 -3,-3V4h1c0.55,0 1,-0.45 1,-1C18,2.45 17.55,2 17,2z";
             case DELETE:
                 return "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6V19zM8,9h8v10H8V9zM15.5,4l-1,-1h-5l-1,1H5v2h14V4H15.5z";
+            case MIC:
+                return "M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3z"
+                        + "M17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28"
+                        + "c3.28,-0.48 6,-3.3 6,-6.72h-1.7z";
             default:
                 return null;
         }

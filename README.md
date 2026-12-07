@@ -108,6 +108,9 @@ Import custom ZIP themes and beautiful themes from the official Rboard repositor
   Keep a persistent second row of Gboard toolbar buttons visible even while typing. Choose
   which toolbar buttons appear, reorder them, place the row above or below the primary
   toolbar, and show or hide it instantly with a toggle button on the primary toolbar.
+  Voice, translate, and snippets can be pinned together from the second-toolbar settings;
+  Voice is added only when Gboard's own toolbar catalog already lists it, and snippets
+  reuse the Snippets &amp; Scripts button.
 </details>
 
 <details>
@@ -138,6 +141,12 @@ Import custom ZIP themes and beautiful themes from the official Rboard repositor
   <summary><code>Shift + Backspace Forward Delete</code></summary>
 
   Hold Shift and press Backspace to delete the character after the cursor, like the Delete key on a computer keyboard.
+</details>
+
+<details>
+  <summary><code>Key Swipe Gestures</code></summary>
+
+  Swipe left on Backspace to delete the previous word, or more text as the swipe gets longer, and swipe right to undo. Flick up on a letter key to insert its digit or symbol. Keys that already have a swipe-up action, including English up-flick uppercase and Zhuyin slide input, are left unchanged. Enable the gestures under Patches settings; they stay off until you turn them on.
 </details>
 
 <details>

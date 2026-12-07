@@ -1136,6 +1136,15 @@
     <string name="gboard_patches_shift_delete_title">Shift + Backspace Forward Delete</string>
     <string name="gboard_patches_shift_delete_entry_summary">Hold Shift and press Backspace to delete the character after the cursor.</string>
     <string name="gboard_patches_shift_delete_summary">Hold Shift and press Backspace to delete the character after the cursor, like the Delete key on a computer keyboard. Hold to repeat; releasing Shift restores backward deletion.</string>
+    <string name="gboard_patches_key_swipe_title">Key Swipe Gestures</string>
+    <string name="gboard_patches_key_swipe_summary">Swipe the Backspace key to delete or undo, and flick a letter key up for a digit or symbol.</string>
+    <string name="gboard_patches_key_swipe_section">Gestures</string>
+    <string name="gboard_patches_key_swipe_backspace_title">Backspace swipe</string>
+    <string name="gboard_patches_key_swipe_backspace_summary">Swipe left on Backspace to delete the previous word, or more text as the swipe gets longer. One Chinese character counts as one step. Swipe right to put the deleted text back. Turn this off if it fights another Backspace gesture.</string>
+    <string name="gboard_patches_key_swipe_flick_title">Letter swipe-up</string>
+    <string name="gboard_patches_key_swipe_flick_summary">Flick up on a letter key to insert its digit. Q through P insert 1 through 0. Keys that already swipe up, including English case toggle and Zhuyin slide input, are left unchanged. Glide typing that moves across keys is not taken.</string>
+    <string name="gboard_patches_key_swipe_symbols_title">Symbols on other letters</string>
+    <string name="gboard_patches_key_swipe_symbols_summary">When letter swipe-up is on, A S D F G H J K L Z X C V B N M also insert a symbol. The top row stays 1 through 0.</string>
     <string name="gboard_clipboard_no_items">No clips in this list</string>
     <string name="gboard_clipboard_no_unpinned">No unpinned clips in this list</string>
     <string name="gboard_clipboard_select_all_toggle">Add a Select All button in edit mode</string>
@@ -1222,6 +1231,8 @@
     <string name="gboard_patches_second_toolbar_toggle_ap_summary">Add a toggle button to Gboard\'s primary toolbar to instantly show or hide the second row without closing the keyboard.</string>
     <string name="gboard_patches_second_toolbar_toggle_ap_label">Second toolbar</string>
     <string name="gboard_patches_second_toolbar_edit_buttons_title">Edit toolbar buttons</string>
+    <string name="gboard_patches_second_toolbar_convenience_title">Voice, translate, and snippets</string>
+    <string name="gboard_patches_second_toolbar_convenience_summary">Replace the second toolbar selection with Translate and Snippets. Voice is added only when Gboard\'s toolbar catalog already lists it. Open the keyboard once so the catalog can refresh, then use this again if Voice is missing.</string>
     <string name="gboard_patches_second_toolbar_position_title">Row position</string>
     <string name="gboard_patches_second_toolbar_position_summary">Choose whether the second toolbar appears above or below Gboard\'s primary toolbar.</string>
     <string name="gboard_patches_second_toolbar_position_above">Above primary toolbar</string>

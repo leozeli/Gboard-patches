@@ -73,8 +73,49 @@ public final class GboardSecondToolbarConfig {
     private GboardSecondToolbarConfig() {
     }
 
+    /**
+     * Tokens Gboard may use for the voice toolbar button. A token is pinned only
+     * when the synced access-point catalog already contains it.
+     */
+    public static final List<String> VOICE_CATALOG_TOKENS = List.of(
+            "voice",
+            "voice_input",
+            "voice_typing",
+            "microphone",
+            "dictation");
+
+    public static final String TRANSLATE_TOKEN = "translate";
+    public static final String SNIPPETS_TOKEN = "custom_top_row_panel";
+
     public static List<String> defaultTokens() {
         return DEFAULT_TOKENS;
+    }
+
+    /**
+     * Voice, translate, and snippets for the second toolbar. Translate and the
+     * snippets access point are existing buttons. Voice is included only when
+     * {@code catalogTokens} already advertises one of {@link #VOICE_CATALOG_TOKENS}.
+     */
+    public static List<String> convenienceSelection(List<String> catalogTokens) {
+        Set<String> catalog = new LinkedHashSet<>();
+        if (catalogTokens != null) {
+            for (String token : catalogTokens) {
+                String normalized = normalizeToken(token);
+                if (!normalized.isEmpty()) {
+                    catalog.add(normalized);
+                }
+            }
+        }
+        List<String> selected = new ArrayList<>();
+        for (String voice : VOICE_CATALOG_TOKENS) {
+            if (catalog.contains(voice)) {
+                selected.add(voice);
+                break;
+            }
+        }
+        selected.add(TRANSLATE_TOKEN);
+        selected.add(SNIPPETS_TOKEN);
+        return selected;
     }
 
     public static String sanitizePosition(String value) {

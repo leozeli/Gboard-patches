@@ -183,6 +183,8 @@ final class GboardSecondToolbarEditorDialog {
             case CUSTOM_TOP_ROW_PANEL_TOKEN -> GboardPatchesIcons.BOLT;
             case "clipboard" -> GboardPatchesIcons.CLIPBOARD;
             case "translate" -> GboardPatchesIcons.TRANSLATE;
+            case "voice", "voice_input", "voice_typing", "microphone", "dictation" ->
+                    GboardPatchesIcons.MIC;
             case "settings" -> GboardPatchesIcons.SETTINGS;
             case "theme_setting" -> GboardPatchesIcons.PALETTE;
             case "web_search" -> GboardPatchesIcons.SEARCH;

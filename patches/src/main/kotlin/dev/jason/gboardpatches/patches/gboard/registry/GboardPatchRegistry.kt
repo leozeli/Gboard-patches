@@ -90,6 +90,8 @@ import dev.jason.gboardpatches.patches.gboard.features.symbolfooter.gboardSymbol
 import dev.jason.gboardpatches.patches.gboard.features.symbolfooter.gboardSymbolFooterOrderFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.shiftdelete.gboardShiftDeleteBytecodePatch
 import dev.jason.gboardpatches.patches.gboard.features.shiftdelete.gboardShiftDeleteFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.keyswipe.gboardKeySwipeBytecodePatch
+import dev.jason.gboardpatches.patches.gboard.features.keyswipe.gboardKeySwipeFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.swipedismiss.gboardSwipeDismissBytecodePatch
 import dev.jason.gboardpatches.patches.gboard.features.swipedismiss.gboardSwipeDismissFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.toprowswipe.gboardTopRowPanelLifecyclePatch
@@ -337,6 +339,24 @@ val gboardShiftDeletePatch = gboardPublicResourcePatch(
         gboardPatchesSettingsPatch,
         gboardShiftDeleteFeatureMarkerPatch,
         gboardShiftDeleteBytecodePatch,
+    )
+}
+
+@Suppress("unused")
+val gboardKeySwipeGesturesPatch = gboardPublicResourcePatch(
+    featureId = "key_swipe_gestures",
+    name = "Key Swipe Gestures",
+    description = "退格鍵左滑依距離刪除更多文字、右滑復原；字母鍵上滑輸入該鍵的數字或符號。已有上滑動作的按鍵維持原行為。\n" +
+        "Swipe left on Backspace to delete more text and swipe right to undo. " +
+        "Flick up on a letter key to insert its digit or symbol. Keys that already have a swipe-up action are left unchanged.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardKeySwipeFeatureMarkerPatch,
+        gboardKeySwipeBytecodePatch,
     )
 }
 
@@ -972,6 +992,7 @@ object GboardPublishedPatchCatalog {
         gboardSimpleCalculatorPatch,
         gboardSwipeDismissPatch,
         gboardShiftDeletePatch,
+        gboardKeySwipeGesturesPatch,
         gboardAdvancedVoiceTypingPatch,
         gboardBluetoothMicrophonePatch,
         gboardEmojiSizePatch,
