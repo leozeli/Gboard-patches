@@ -73,20 +73,21 @@ public final class GboardKeySwipeTracker {
         return started();
     }
 
-    public Result move(float dx, float dy, float slop, float step, float maxFlickDx) {
+    public Result move(float dx, float dy, float deleteSlop, float undoSlop, float step,
+            float maxFlickDx) {
         if (!tracking || abandoned) {
             return idle();
         }
         if (armed) {
             if (direction == Direction.LEFT) {
-                deleteUnits = deleteUnits(dx, slop, step);
+                deleteUnits = deleteUnits(dx, deleteSlop, step);
             }
             return owned(false, Effect.NONE);
         }
         if (kind == GboardKeySwipePolicy.Kind.DELETE) {
-            return moveDelete(dx, dy, slop, step);
+            return moveDelete(dx, dy, deleteSlop, undoSlop, step);
         }
-        return moveFlick(dx, dy, slop, maxFlickDx);
+        return moveFlick(dx, dy, deleteSlop, maxFlickDx);
     }
 
     public Result up() {
@@ -106,23 +107,35 @@ public final class GboardKeySwipeTracker {
         return new Result(false, true, false, effect, units, text);
     }
 
+    /**
+     * Finger-up, or a cancel after the gesture already armed. An armed right
+     * swipe still undoes when the stream is cancelled at the screen edge.
+     */
     public Result cancel() {
+        if (tracking && armed) {
+            return up();
+        }
         reset();
         return idle();
     }
 
-    private Result moveDelete(float dx, float dy, float slop, float step) {
-        if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+    /** Drops the gesture without deleting or undoing. */
+    public void abandon() {
+        reset();
+    }
+
+    private Result moveDelete(float dx, float dy, float deleteSlop, float undoSlop, float step) {
+        if (Math.abs(dy) > deleteSlop && Math.abs(dy) > Math.abs(dx)) {
             abandoned = true;
             return idle();
         }
-        if (dx <= -slop && Math.abs(dx) >= Math.abs(dy)) {
+        if (dx <= -deleteSlop && Math.abs(dx) >= Math.abs(dy)) {
             armed = true;
             direction = Direction.LEFT;
-            deleteUnits = deleteUnits(dx, slop, step);
+            deleteUnits = deleteUnits(dx, deleteSlop, step);
             return owned(true, Effect.NONE);
         }
-        if (dx >= slop && dx >= Math.abs(dy)) {
+        if (undoSlop > 0f && dx >= undoSlop && dx >= Math.abs(dy)) {
             armed = true;
             direction = Direction.RIGHT;
             return owned(true, Effect.NONE);

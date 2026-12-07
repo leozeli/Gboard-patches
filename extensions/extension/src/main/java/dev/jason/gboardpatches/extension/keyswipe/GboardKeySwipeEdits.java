@@ -1,0 +1,63 @@
+package dev.jason.gboardpatches.extension.keyswipe;
+
+/**
+ * Decides what a backspace swipe should remember, without trusting the boolean
+ * an {@code InputConnection} returns. Several editors remove the text and still
+ * report false.
+ */
+public final class GboardKeySwipeEdits {
+    private GboardKeySwipeEdits() {
+    }
+
+    /**
+     * Text to put back after a delete gesture. {@code atDown} is the text before
+     * the cursor when the finger went down. {@code afterGesture} is that text
+     * after the delete was attempted; null means the follow-up read failed.
+     */
+    public static String undoableDeletion(String atDown, String afterGesture) {
+        if (atDown == null || atDown.isEmpty()) {
+            return "";
+        }
+        if (afterGesture == null) {
+            return atDown;
+        }
+        if (atDown.equals(afterGesture)) {
+            return "";
+        }
+        if (atDown.startsWith(afterGesture)) {
+            return atDown.substring(afterGesture.length());
+        }
+        return "";
+    }
+
+    /**
+     * Selected text to put back when the gesture cleared a selection.
+     * A null or empty follow-up selection counts as cleared.
+     */
+    public static String undoableSelection(String selectedAtDown, String selectedAfter) {
+        if (selectedAtDown == null || selectedAtDown.isEmpty()) {
+            return "";
+        }
+        if (selectedAfter == null || selectedAfter.isEmpty()) {
+            return selectedAtDown;
+        }
+        if (selectedAfter.equals(selectedAtDown)) {
+            return "";
+        }
+        return selectedAtDown;
+    }
+
+    /**
+     * Whether undo text is now before the cursor. A false {@code reported}
+     * result is ignored when the field can be read.
+     */
+    public static boolean undoLanded(String text, String beforeCursor, boolean reported) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        if (beforeCursor != null) {
+            return beforeCursor.endsWith(text);
+        }
+        return reported;
+    }
+}

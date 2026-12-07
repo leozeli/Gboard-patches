@@ -1,0 +1,39 @@
+package dev.jason.gboardpatches.extension.keyswipe;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public final class GboardKeySwipeEditsTest {
+    @Test
+    public void deletionIsRememberedWhenTheFieldChangedEvenIfTheConnectionReportedFailure() {
+        assertEquals("hello", GboardKeySwipeEdits.undoableDeletion("hello", ""));
+        assertEquals("world", GboardKeySwipeEdits.undoableDeletion("hello world", "hello "));
+        assertEquals("", GboardKeySwipeEdits.undoableDeletion("hello", "hello"));
+    }
+
+    @Test
+    public void unreadableFieldAfterADeleteStillRemembersTheDownSnapshot() {
+        assertEquals("hello", GboardKeySwipeEdits.undoableDeletion("hello", null));
+        assertEquals("", GboardKeySwipeEdits.undoableDeletion(null, null));
+        assertEquals("", GboardKeySwipeEdits.undoableDeletion("", ""));
+    }
+
+    @Test
+    public void clearedSelectionIsRememberedWithoutATrueReturn() {
+        assertEquals("hello", GboardKeySwipeEdits.undoableSelection("hello", null));
+        assertEquals("hello", GboardKeySwipeEdits.undoableSelection("hello", ""));
+        assertEquals("", GboardKeySwipeEdits.undoableSelection("hello", "hello"));
+        assertEquals("", GboardKeySwipeEdits.undoableSelection("", null));
+    }
+
+    @Test
+    public void undoCountsAsLandedWhenTheTextIsVisibleEvenIfCommitReportedFalse() {
+        assertTrue(GboardKeySwipeEdits.undoLanded("hello", "hello", false));
+        assertFalse(GboardKeySwipeEdits.undoLanded("hello", "", false));
+        assertTrue(GboardKeySwipeEdits.undoLanded("hello", null, true));
+        assertFalse(GboardKeySwipeEdits.undoLanded("hello", null, false));
+    }
+}

@@ -15,11 +15,12 @@ public final class GboardKeySwipeTrackerTest {
     public void backspaceSwipeLeftDeletesMoreAsTheFingerTravels() {
         GboardKeySwipeTracker tracker = new GboardKeySwipeTracker();
         assertTrue(tracker.down(deleteKey(), true, false, false).tracking);
-        assertFalse(tracker.move(-10f, 0f, SLOP, STEP, MAX_DX).consume);
-        GboardKeySwipeTracker.Result armed = tracker.move(-SLOP, 2f, SLOP, STEP, MAX_DX);
+        assertFalse(tracker.move(-10f, 0f, SLOP, SLOP, STEP, MAX_DX).consume);
+        GboardKeySwipeTracker.Result armed = tracker.move(-SLOP, 2f, SLOP, SLOP, STEP, MAX_DX);
         assertTrue(armed.consume);
         assertTrue(armed.cancelKey);
-        GboardKeySwipeTracker.Result further = tracker.move(-SLOP - STEP * 2f, 0f, SLOP, STEP, MAX_DX);
+        GboardKeySwipeTracker.Result further =
+                tracker.move(-SLOP - STEP * 2f, 0f, SLOP, SLOP, STEP, MAX_DX);
         assertTrue(further.consume);
         assertFalse(further.cancelKey);
         GboardKeySwipeTracker.Result up = tracker.up();
@@ -32,12 +33,12 @@ public final class GboardKeySwipeTrackerTest {
     public void backspaceSwipeRightAsksForUndoAndAVerticalMoveDoesNot() {
         GboardKeySwipeTracker right = new GboardKeySwipeTracker();
         right.down(deleteKey(), true, false, false);
-        right.move(SLOP + 4f, 1f, SLOP, STEP, MAX_DX);
+        right.move(SLOP + 4f, 1f, SLOP, SLOP, STEP, MAX_DX);
         assertEquals(GboardKeySwipeTracker.Effect.UNDO, right.up().effect);
 
         GboardKeySwipeTracker vertical = new GboardKeySwipeTracker();
         vertical.down(deleteKey(), true, false, false);
-        assertFalse(vertical.move(2f, SLOP + 8f, SLOP, STEP, MAX_DX).consume);
+        assertFalse(vertical.move(2f, SLOP + 8f, SLOP, SLOP, STEP, MAX_DX).consume);
         assertEquals(GboardKeySwipeTracker.Effect.NONE, vertical.up().effect);
         assertFalse(vertical.up().consume);
     }
@@ -46,8 +47,8 @@ public final class GboardKeySwipeTrackerTest {
     public void letterFlickInsertsTheMappedCharacterUnlessSlideUpAlreadyExists() {
         GboardKeySwipeTracker tracker = new GboardKeySwipeTracker();
         assertTrue(tracker.down(letter("q", false), false, true, false).tracking);
-        assertFalse(tracker.move(-4f, -10f, SLOP, STEP, MAX_DX).consume);
-        assertTrue(tracker.move(0f, -SLOP - 2f, SLOP, STEP, MAX_DX).cancelKey);
+        assertFalse(tracker.move(-4f, -10f, SLOP, SLOP, STEP, MAX_DX).consume);
+        assertTrue(tracker.move(0f, -SLOP - 2f, SLOP, SLOP, STEP, MAX_DX).cancelKey);
         GboardKeySwipeTracker.Result up = tracker.up();
         assertEquals(GboardKeySwipeTracker.Effect.INSERT, up.effect);
         assertEquals("1", up.insertText);
@@ -57,7 +58,7 @@ public final class GboardKeySwipeTrackerTest {
 
         GboardKeySwipeTracker glide = new GboardKeySwipeTracker();
         glide.down(letter("a", false), false, true, true);
-        assertFalse(glide.move(MAX_DX + 8f, -4f, SLOP, STEP, MAX_DX).consume);
+        assertFalse(glide.move(MAX_DX + 8f, -4f, SLOP, SLOP, STEP, MAX_DX).consume);
         assertFalse(glide.up().consume);
     }
 
@@ -69,6 +70,31 @@ public final class GboardKeySwipeTrackerTest {
         assertFalse(digitsOnly.down(letter("a", false), true, true, false).tracking);
         GboardKeySwipeTracker withSymbols = new GboardKeySwipeTracker();
         assertTrue(withSymbols.down(letter("a", false), false, true, true).tracking);
+    }
+
+    @Test
+    public void shortRightSwipeUndoesWhenTheDeleteKeyIsAgainstTheEdge() {
+        float deleteSlop = 36f;
+        float undoSlop = 12f;
+        GboardKeySwipeTracker blockedByOldSlop = new GboardKeySwipeTracker();
+        blockedByOldSlop.down(deleteKey(), true, false, false);
+        assertFalse(blockedByOldSlop.move(20f, 1f, deleteSlop, deleteSlop, STEP, MAX_DX).consume);
+        assertEquals(GboardKeySwipeTracker.Effect.NONE, blockedByOldSlop.up().effect);
+
+        GboardKeySwipeTracker edge = new GboardKeySwipeTracker();
+        edge.down(deleteKey(), true, false, false);
+        assertFalse(edge.move(undoSlop - 1f, 0f, deleteSlop, undoSlop, STEP, MAX_DX).consume);
+        assertTrue(edge.move(undoSlop, 1f, deleteSlop, undoSlop, STEP, MAX_DX).cancelKey);
+        assertEquals(GboardKeySwipeTracker.Effect.UNDO, edge.up().effect);
+    }
+
+    @Test
+    public void cancelAfterAnArmedRightSwipeStillUndoes() {
+        GboardKeySwipeTracker tracker = new GboardKeySwipeTracker();
+        tracker.down(deleteKey(), true, false, false);
+        tracker.move(12f, 0f, SLOP, 12f, STEP, MAX_DX);
+        assertEquals(GboardKeySwipeTracker.Effect.UNDO, tracker.cancel().effect);
+        assertEquals(GboardKeySwipeTracker.Effect.NONE, tracker.cancel().effect);
     }
 
     private static GboardKeySwipePolicy.KeyInfo deleteKey() {

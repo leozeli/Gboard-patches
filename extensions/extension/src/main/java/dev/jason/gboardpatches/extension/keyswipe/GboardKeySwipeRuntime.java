@@ -56,6 +56,8 @@ public final class GboardKeySwipeRuntime {
         private View key;
         private float downX;
         private float downY;
+        private String textAtDown;
+        private String selectedAtDown;
         private boolean backspaceEnabled;
         private boolean flickEnabled;
         private boolean symbols;
@@ -69,9 +71,9 @@ public final class GboardKeySwipeRuntime {
                 case MotionEvent.ACTION_UP:
                     return up(view);
                 case MotionEvent.ACTION_CANCEL:
+                    return finishCancelled(view);
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    tracker.cancel();
-                    key = null;
+                    abandon();
                     return false;
                 default:
                     return false;
@@ -79,8 +81,10 @@ public final class GboardKeySwipeRuntime {
         }
 
         void abandon() {
-            tracker.cancel();
+            tracker.abandon();
             key = null;
+            textAtDown = null;
+            selectedAtDown = null;
         }
 
         void clear() {
@@ -95,12 +99,12 @@ public final class GboardKeySwipeRuntime {
             flickEnabled = GboardKeySwipeSettings.readFlickEnabled(context);
             symbols = GboardKeySwipeSettings.readFlickSymbols(context);
             if (!backspaceEnabled && !flickEnabled) {
-                tracker.cancel();
+                abandon();
                 return false;
             }
             GboardKeySwipeKeyProbe resolved = probe(view);
             if (resolved == null) {
-                tracker.cancel();
+                abandon();
                 return false;
             }
             View hit = resolved.hitKey(view, event.getX(), event.getY());
@@ -109,11 +113,19 @@ public final class GboardKeySwipeRuntime {
                     info, backspaceEnabled, flickEnabled, symbols);
             if (!result.tracking) {
                 key = null;
+                textAtDown = null;
+                selectedAtDown = null;
                 return false;
             }
             key = hit;
             downX = event.getX();
             downY = event.getY();
+            if (info.kind == GboardKeySwipePolicy.Kind.DELETE) {
+                captureEditor(view);
+            } else {
+                textAtDown = null;
+                selectedAtDown = null;
+            }
             return false;
         }
 
@@ -126,6 +138,7 @@ public final class GboardKeySwipeRuntime {
                     event.getX() - downX,
                     event.getY() - downY,
                     GboardKeySwipePolicy.ARM_SLOP_DP * density,
+                    GboardKeySwipePolicy.undoArmDistance(view.getWidth(), downX, density),
                     GboardKeySwipePolicy.DELETE_STEP_DP * density,
                     GboardKeySwipePolicy.FLICK_MAX_DX_DP * density);
             if (result.cancelKey) {
@@ -138,7 +151,14 @@ public final class GboardKeySwipeRuntime {
         }
 
         private boolean up(View view) {
-            GboardKeySwipeTracker.Result result = tracker.up();
+            return finish(view, tracker.up());
+        }
+
+        private boolean finishCancelled(View view) {
+            return finish(view, tracker.cancel());
+        }
+
+        private boolean finish(View view, GboardKeySwipeTracker.Result result) {
             View target = key;
             key = null;
             if (!result.consume) {
@@ -171,27 +191,50 @@ public final class GboardKeySwipeRuntime {
         }
 
         private void delete(InputConnection connection, int units) {
-            CharSequence selected = connection.getSelectedText(0);
-            if (selected != null && selected.length() > 0) {
-                if (connection.commitText("", 1)) {
-                    pushUndo(selected.toString());
+            String selectedSnapshot = selectedAtDown;
+            String textSnapshot = textAtDown;
+            String beforeAttempt = null;
+            CharSequence selectedNow = connection.getSelectedText(0);
+            if (selectedNow != null && selectedNow.length() > 0) {
+                connection.commitText("", 1);
+            } else if (units > 0) {
+                CharSequence before = connection.getTextBeforeCursor(LOOKBEHIND, 0);
+                beforeAttempt = before == null ? null : before.toString();
+                String requested = GboardKeySwipePolicy.previousUnits(
+                        beforeAttempt == null ? "" : beforeAttempt, units);
+                if (!requested.isEmpty()) {
+                    connection.beginBatchEdit();
+                    try {
+                        connection.deleteSurroundingText(requested.length(), 0);
+                    } finally {
+                        connection.endBatchEdit();
+                    }
                 }
-                return;
             }
-            CharSequence before = connection.getTextBeforeCursor(LOOKBEHIND, 0);
-            String removed = GboardKeySwipePolicy.previousUnits(
-                    before == null ? "" : before.toString(), units);
-            if (removed.isEmpty()) {
-                return;
-            }
-            connection.beginBatchEdit();
-            try {
-                if (connection.deleteSurroundingText(removed.length(), 0)) {
-                    pushUndo(removed);
+            if (selectedSnapshot != null && !selectedSnapshot.isEmpty()) {
+                CharSequence selectedAfter = connection.getSelectedText(0);
+                String restored = GboardKeySwipeEdits.undoableSelection(
+                        selectedSnapshot,
+                        selectedAfter == null ? null : selectedAfter.toString());
+                if (!restored.isEmpty()) {
+                    pushUndo(restored);
+                    return;
                 }
-            } finally {
-                connection.endBatchEdit();
+            } else if (selectedNow != null && selectedNow.length() > 0) {
+                CharSequence selectedAfter = connection.getSelectedText(0);
+                String restored = GboardKeySwipeEdits.undoableSelection(
+                        selectedNow.toString(),
+                        selectedAfter == null ? null : selectedAfter.toString());
+                if (!restored.isEmpty()) {
+                    pushUndo(restored);
+                    return;
+                }
             }
+            CharSequence after = connection.getTextBeforeCursor(LOOKBEHIND, 0);
+            String baseline = textSnapshot != null ? textSnapshot : beforeAttempt;
+            String remembered = GboardKeySwipeEdits.undoableDeletion(
+                    baseline, after == null ? null : after.toString());
+            pushUndo(remembered);
         }
 
         private void undo(InputConnection connection) {
@@ -199,7 +242,37 @@ public final class GboardKeySwipeRuntime {
             if (text == null || text.isEmpty()) {
                 return;
             }
-            connection.commitText(text, 1);
+            boolean reported = connection.commitText(text, 1);
+            CharSequence before = connection.getTextBeforeCursor(
+                    Math.min(LOOKBEHIND, Math.max(text.length(), 1)), 0);
+            if (!GboardKeySwipeEdits.undoLanded(
+                    text, before == null ? null : before.toString(), reported)) {
+                undo.addLast(text);
+            }
+        }
+
+        private void captureEditor(View view) {
+            textAtDown = null;
+            selectedAtDown = null;
+            try {
+                InputMethodService service = findService(view);
+                if (service == null) {
+                    return;
+                }
+                InputConnection connection = service.getCurrentInputConnection();
+                if (connection == null) {
+                    return;
+                }
+                CharSequence selected = connection.getSelectedText(0);
+                if (selected != null && selected.length() > 0) {
+                    selectedAtDown = selected.toString();
+                }
+                CharSequence before = connection.getTextBeforeCursor(LOOKBEHIND, 0);
+                textAtDown = before == null ? null : before.toString();
+            } catch (Throwable ignored) {
+                textAtDown = null;
+                selectedAtDown = null;
+            }
         }
 
         private void pushUndo(String text) {

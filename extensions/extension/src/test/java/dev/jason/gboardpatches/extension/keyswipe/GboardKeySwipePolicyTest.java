@@ -44,6 +44,26 @@ public final class GboardKeySwipePolicyTest {
     }
 
     @Test
+    public void undoArmsInsideTheRoomLeftOfARightEdgeBackspace() {
+        float density = 2.75f;
+        float preferred = GboardKeySwipePolicy.UNDO_ARM_SLOP_DP * density;
+        float wide = GboardKeySwipePolicy.undoArmDistance(1080f, 200f, density);
+        assertEquals(preferred, wide, 0.01f);
+        assertTrue(preferred < GboardKeySwipePolicy.ARM_SLOP_DP * density);
+
+        float downX = 1000f;
+        float viewWidth = 1040f;
+        float edgeRoom = viewWidth - downX;
+        assertTrue(edgeRoom < GboardKeySwipePolicy.ARM_SLOP_DP * density);
+        float fitted = GboardKeySwipePolicy.undoArmDistance(viewWidth, downX, density);
+        assertTrue(fitted > 0f && fitted < edgeRoom);
+
+        float crampedRoom = 8f;
+        float cramped = GboardKeySwipePolicy.undoArmDistance(100f, 100f - crampedRoom, density);
+        assertTrue(cramped > 0f && cramped < crampedRoom);
+    }
+
+    @Test
     public void previousUnitsDeleteAWordThenOneIdeographAtATime() {
         assertEquals("world", GboardKeySwipePolicy.previousUnits("hello world", 1));
         assertEquals(" world", GboardKeySwipePolicy.previousUnits("hello world", 2));

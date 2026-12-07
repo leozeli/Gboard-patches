@@ -11,8 +11,15 @@ package dev.jason.gboardpatches.extension.keyswipe;
  */
 public final class GboardKeySwipePolicy {
     public static final int DELETE_KEY_CODE = 67;
-    /** Distance that arms a gesture, in dp. */
+    /** Distance that arms a left-swipe delete, in dp. */
     public static final float ARM_SLOP_DP = 36f;
+    /**
+     * Distance that arms a right-swipe undo when the finger has room, in dp.
+     * Shorter than {@link #ARM_SLOP_DP} because Backspace sits on the right edge.
+     */
+    public static final float UNDO_ARM_SLOP_DP = 16f;
+    /** Smallest right-swipe that still counts as undo when the edge cuts the gesture short, in dp. */
+    public static final float MIN_UNDO_ARM_DP = 8f;
     /** Extra backspace distance that deletes one more unit, in dp. */
     public static final float DELETE_STEP_DP = 28f;
     /** Horizontal travel that abandons a letter flick so glide typing can continue, in dp. */
@@ -104,6 +111,33 @@ public final class GboardKeySwipePolicy {
             case 'm' -> "?";
             default -> null;
         };
+    }
+
+    /**
+     * Pixel distance required to arm swipe-right undo. When {@code downX} is near
+     * {@code viewWidth}, the result shrinks so the gesture can finish before the
+     * pointer is clamped at the right edge. It stays at most {@link #UNDO_ARM_SLOP_DP}
+     * and is always strictly inside the remaining room when that room is known.
+     */
+    public static float undoArmDistance(float viewWidth, float downX, float density) {
+        float scale = density > 0f ? density : 1f;
+        float preferred = UNDO_ARM_SLOP_DP * scale;
+        float minimum = MIN_UNDO_ARM_DP * scale;
+        if (!(viewWidth > 0f) || downX < 0f || downX > viewWidth) {
+            return preferred;
+        }
+        float room = viewWidth - downX;
+        if (room > preferred) {
+            return preferred;
+        }
+        float fitted = room * 0.5f;
+        if (fitted >= minimum) {
+            return fitted;
+        }
+        if (room > minimum) {
+            return minimum;
+        }
+        return Math.max(1f, fitted);
     }
 
     /**
