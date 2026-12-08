@@ -54,4 +54,14 @@ public final class GboardKeySwipeEditsTest {
         assertFalse(GboardKeySwipeEdits.needsEditorCommit("hello", "say hello"));
         assertFalse(GboardKeySwipeEdits.needsEditorCommit("", ""));
     }
+
+    @Test
+    public void emptyExtractAfterTheResetWindowSchedulesAnotherUndo() {
+        assertTrue(GboardKeySwipeEdits.scheduleAnotherUndo(1, "hello", ""));
+        assertTrue(GboardKeySwipeEdits.scheduleAnotherUndo(1, "hello", null));
+        assertFalse(GboardKeySwipeEdits.scheduleAnotherUndo(1, "hello", "hello"));
+        assertFalse(GboardKeySwipeEdits.scheduleAnotherUndo(
+                GboardKeySwipeEdits.UNDO_MAX_ATTEMPTS, "hello", ""));
+        assertTrue(GboardKeySwipeEdits.UNDO_VERIFY_DELAY_MS >= 50);
+    }
 }

@@ -3,6 +3,7 @@ package dev.jason.gboardpatches.extension.keyswipe;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.inputmethodservice.InputMethodService;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
@@ -23,15 +24,14 @@ public final class GboardKeySwipeRuntime {
     private static final String TAG = "GboardPatches";
     private static final int UNDO_LIMIT = 20;
     private static final int LOOKBEHIND = 512;
-    /**
-     * 18.5.4 can reset the input context a few milliseconds after text is
-     * committed inside a Backspace gesture and leave the field empty.
-     * Re-read after that window and commit again if the text is gone.
-     */
-    /** After the ~20ms and ~300ms input resets seen on 18.5.4. */
-    private static final int UNDO_HOLD_DELAY_MS = 400;
 
     private static final GestureSession SESSION = new GestureSession();
+    /**
+     * Re-entry guard. Releasing a key calls back into this hook with
+     * {@code ACTION_CANCEL}; that cancel must reach KeyboardViewHolder.
+     */
+    private static final ThreadLocal<Boolean> RELEASING =
+            ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static volatile GboardKeySwipeKeyProbe probe;
     private static volatile ClassLoader probeLoader;
     private static volatile GboardShiftDeleteEventBinding inputBinding;
@@ -42,6 +42,9 @@ public final class GboardKeySwipeRuntime {
 
     public static boolean onTouch(View view, MotionEvent event) {
         if (view == null || event == null) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(RELEASING.get())) {
             return false;
         }
         try {
@@ -89,6 +92,8 @@ public final class GboardKeySwipeRuntime {
         private View host;
         private View key;
         private boolean fingerDown;
+        private boolean released;
+        private int undoGeneration;
         private float downX;
         private float downY;
         private String textAtDown;
@@ -119,6 +124,7 @@ public final class GboardKeySwipeRuntime {
         void abandon() {
             tracker.abandon();
             fingerDown = false;
+            released = false;
             key = null;
             textAtDown = null;
             selectedAtDown = null;
@@ -161,6 +167,8 @@ public final class GboardKeySwipeRuntime {
             host = view;
             key = null;
             fingerDown = false;
+            released = false;
+            undoGeneration++;
             Context context = view.getContext();
             backspaceEnabled = GboardKeySwipeSettings.readBackspaceEnabled(context);
             flickEnabled = GboardKeySwipeSettings.readFlickEnabled(context);
@@ -208,8 +216,8 @@ public final class GboardKeySwipeRuntime {
                     GboardKeySwipePolicy.undoArmDistance(view.getWidth(), downX, density),
                     GboardKeySwipePolicy.DELETE_STEP_DP * density,
                     GboardKeySwipePolicy.FLICK_MAX_DX_DP * density);
-            if (result.cancelKey && key != null) {
-                cancelKey(key, event);
+            if (result.cancelKey) {
+                releaseHolder(view, event);
                 debug("arm dx=" + (int) (event.getX() - downX)
                         + " dy=" + (int) (event.getY() - downY)
                         + " deleteSlop=" + (int) (GboardKeySwipePolicy.ARM_SLOP_DP * density)
@@ -239,11 +247,47 @@ public final class GboardKeySwipeRuntime {
             if (!result.consume) {
                 return false;
             }
+            releaseHolder(view, null);
             apply(view, target, result);
             return true;
         }
 
+        /**
+         * KeyboardViewHolder already received the key-down, because the gesture
+         * returns false until it arms. Eating the rest of the stream leaves
+         * Backspace logically held, and the hold deletes whatever undo inserts.
+         * A letter flick does not, which is why that commit stays on screen.
+         * Forward a cancel into the holder so its pointer tracker releases the key
+         * before any undo commit.
+         */
+        private void releaseHolder(View holder, MotionEvent source) {
+            if (released || holder == null) {
+                return;
+            }
+            released = true;
+            long now = SystemClock.uptimeMillis();
+            MotionEvent cancel = source != null
+                    ? MotionEvent.obtain(source)
+                    : MotionEvent.obtain(
+                            now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            RELEASING.set(Boolean.TRUE);
+            try {
+                holder.dispatchTouchEvent(cancel);
+                debug("release holder");
+            } catch (Throwable failure) {
+                debug("release failed " + failure.getClass().getSimpleName());
+            } finally {
+                RELEASING.remove();
+                cancel.recycle();
+            }
+        }
+
         private void apply(View view, View target, GboardKeySwipeTracker.Result result) {
+            if (result.effect == GboardKeySwipeTracker.Effect.UNDO) {
+                undo();
+                return;
+            }
             InputMethodService service = findService(target != null ? target : view);
             if (service == null) {
                 return;
@@ -254,7 +298,6 @@ public final class GboardKeySwipeRuntime {
             }
             switch (result.effect) {
                 case DELETE -> delete(connection, result.deleteUnits);
-                case UNDO -> undo(connection);
                 case INSERT -> {
                     if (result.insertText != null && !result.insertText.isEmpty()) {
                         connection.commitText(result.insertText, 1);
@@ -312,86 +355,81 @@ public final class GboardKeySwipeRuntime {
             pushUndo(remembered);
         }
 
-        private void undo(InputConnection connection) {
+        private void undo() {
             String text = undo.pollLast();
             if (text == null || text.isEmpty()) {
                 return;
             }
-            boolean landed = commitUndo(connection, text);
-            debug("undo len=" + text.length() + " landed=" + landed);
             View target = host;
             if (target == null) {
-                if (!landed) {
+                undo.addLast(text);
+                debug("undo schedule len=" + text.length() + " host=false");
+                return;
+            }
+            int generation = undoGeneration;
+            debug("undo schedule len=" + text.length() + " generation=" + generation);
+            target.post(() -> verifyUndo(text, generation, 0));
+        }
+
+        /**
+         * Commits only when a delayed editor read is still missing the word.
+         * The read taken inside {@code commitText} reports the word before
+         * {@code resetInputContext} clears it, so it is not used here.
+         */
+        private void verifyUndo(String text, int generation, int completedAttempts) {
+            if (generation != undoGeneration) {
+                debug("undo stale generation=" + generation
+                        + " completed=" + completedAttempts);
+                if (completedAttempts == 0) {
                     undo.addLast(text);
                 }
                 return;
             }
-            target.postDelayed(() -> holdUndo(text), UNDO_HOLD_DELAY_MS);
-        }
-
-        private void holdUndo(String text) {
             try {
                 InputMethodService service = findService(host);
                 InputConnection connection = service == null
                         ? null : service.getCurrentInputConnection();
                 if (connection == null) {
-                    debug("undo hold len=" + text.length() + " connection=false");
+                    debug("undo verify completed=" + completedAttempts + " connection=false");
                     undo.addLast(text);
                     return;
                 }
                 String cursor = cursorText(connection);
                 String extracted = extractedText(connection);
-                boolean commit = GboardKeySwipeEdits.needsEditorCommit(text, extracted);
-                debug("undo hold len=" + text.length()
+                boolean again = GboardKeySwipeEdits.scheduleAnotherUndo(
+                        completedAttempts, text, extracted);
+                debug("undo verify completed=" + completedAttempts
                         + " conn=" + System.identityHashCode(connection)
                         + " cursor=" + lengthOf(cursor)
                         + " extracted=" + lengthOf(extracted)
-                        + " commit=" + commit);
-                if (!commit) {
+                        + " again=" + again);
+                if (!again) {
+                    if (GboardKeySwipeEdits.needsEditorCommit(text, extracted)) {
+                        debug("undo giveup len=" + text.length()
+                                + " extracted=" + lengthOf(extracted));
+                        undo.addLast(text);
+                    } else {
+                        debug("undo stuck len=" + text.length()
+                                + " extracted=" + lengthOf(extracted));
+                    }
                     return;
                 }
-                boolean landed = commitUndo(connection, text);
-                debug("undo reapply len=" + text.length() + " landed=" + landed);
-                if (!landed) {
+                boolean reported = connection.commitText(text, 1);
+                debug("undo commit attempt=" + (completedAttempts + 1)
+                        + " reported=" + reported
+                        + " conn=" + System.identityHashCode(connection));
+                View target = host;
+                if (target == null) {
                     undo.addLast(text);
+                    return;
                 }
+                target.postDelayed(
+                        () -> verifyUndo(text, generation, completedAttempts + 1),
+                        GboardKeySwipeEdits.UNDO_VERIFY_DELAY_MS);
             } catch (Throwable failure) {
-                debug("undo hold failed " + failure.getClass().getSimpleName());
+                debug("undo verify failed " + failure.getClass().getSimpleName());
                 undo.addLast(text);
             }
-        }
-
-        private void logField() {
-            try {
-                InputMethodService service = findService(host);
-                InputConnection connection = service == null
-                        ? null : service.getCurrentInputConnection();
-                String cursor = connection == null ? null : cursorText(connection);
-                String extracted = connection == null ? null : extractedText(connection);
-                debug("undo later conn=" + (connection == null
-                        ? "null" : System.identityHashCode(connection))
-                        + " cursor=" + lengthOf(cursor)
-                        + " extracted=" + lengthOf(extracted));
-            } catch (Throwable failure) {
-                debug("undo later failed " + failure.getClass().getSimpleName());
-            }
-        }
-
-        private boolean commitUndo(InputConnection connection, String text) {
-            // Same call the letter flick uses. Batching and finishComposing update
-            // Gboard's cursor cache without changing the editor view.
-            boolean reported = connection.commitText(text, 1);
-            String cursor = cursorText(connection);
-            String extracted = extractedText(connection);
-            boolean landed = extracted != null
-                    && !GboardKeySwipeEdits.needsEditorCommit(text, extracted);
-            debug("undo commit len=" + text.length()
-                    + " conn=" + System.identityHashCode(connection)
-                    + " reported=" + reported
-                    + " cursor=" + lengthOf(cursor)
-                    + " extracted=" + lengthOf(extracted)
-                    + " landed=" + landed);
-            return landed;
         }
 
         private static String cursorText(InputConnection connection) {
@@ -487,16 +525,6 @@ public final class GboardKeySwipeRuntime {
         probe = cached;
         probeLoader = loader;
         return cached;
-    }
-
-    private static void cancelKey(View key, MotionEvent source) {
-        MotionEvent cancel = MotionEvent.obtain(source);
-        cancel.setAction(MotionEvent.ACTION_CANCEL);
-        try {
-            key.dispatchTouchEvent(cancel);
-        } finally {
-            cancel.recycle();
-        }
     }
 
     private static float density(View view) {

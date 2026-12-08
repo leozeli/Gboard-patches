@@ -6,6 +6,15 @@ package dev.jason.gboardpatches.extension.keyswipe;
  * report false.
  */
 public final class GboardKeySwipeEdits {
+    /**
+     * 18.5.4 calls {@code LatinIme.resetInputContext} about 7–27ms after an undo
+     * commit and clears the editor. The follow-up read has to wait that out.
+     * An immediate {@code getExtractedText} still returns the committed length.
+     */
+    public static final int UNDO_VERIFY_DELAY_MS = 80;
+    /** Commits to try before putting the word back on the undo stack. */
+    public static final int UNDO_MAX_ATTEMPTS = 4;
+
     private GboardKeySwipeEdits() {
     }
 
@@ -86,5 +95,18 @@ public final class GboardKeySwipeEdits {
             return true;
         }
         return !extracted.contains(text);
+    }
+
+    /**
+     * Whether to commit the undo word again. {@code completedAttempts} is how
+     * many commits already ran. {@code extractedAfterDelay} is the editor text
+     * after {@link #UNDO_VERIFY_DELAY_MS}, not the read taken inside commit.
+     */
+    public static boolean scheduleAnotherUndo(int completedAttempts, String text,
+            String extractedAfterDelay) {
+        if (completedAttempts >= UNDO_MAX_ATTEMPTS) {
+            return false;
+        }
+        return needsEditorCommit(text, extractedAfterDelay);
     }
 }
