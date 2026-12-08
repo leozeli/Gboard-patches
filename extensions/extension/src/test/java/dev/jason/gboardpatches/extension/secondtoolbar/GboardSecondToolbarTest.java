@@ -80,7 +80,7 @@ public final class GboardSecondToolbarTest {
         assertEquals(2, sections.size());
         List<dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract.Row> generalRows =
                 sections.get(0).getItems();
-        assertEquals(3, generalRows.size());
+        assertEquals(4, generalRows.size());
         assertEquals("", generalRows.get(0).getSummary());
         assertEquals("", generalRows.get(2).getSummary());
 

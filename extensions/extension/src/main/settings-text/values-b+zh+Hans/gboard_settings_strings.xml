@@ -1136,6 +1136,15 @@
     <string name="gboard_patches_shift_delete_title">Shift + 退格键向前删除</string>
     <string name="gboard_patches_shift_delete_entry_summary">按住 Shift 并按退格键即可删除光标后的字符。</string>
     <string name="gboard_patches_shift_delete_summary">按住 Shift 并按退格键即可删除光标后的字符，效果类似电脑键盘上的 Delete 键。长按可连续删除，松开 Shift 后恢复向后删除。</string>
+    <string name="gboard_patches_key_swipe_title">按键滑动手势</string>
+    <string name="gboard_patches_key_swipe_summary">在退格键上滑动可删除或撤销，在字母键上向上轻扫可输入数字或符号。</string>
+    <string name="gboard_patches_key_swipe_section">手势</string>
+    <string name="gboard_patches_key_swipe_backspace_title">退格键滑动</string>
+    <string name="gboard_patches_key_swipe_backspace_summary">在退格键上向左滑删除上一个词；滑得越远，删得越多。一个汉字算一步。向右滑可把刚删掉的文字放回去。若与其他退格手势冲突，请关闭此项。</string>
+    <string name="gboard_patches_key_swipe_flick_title">字母键上滑</string>
+    <string name="gboard_patches_key_swipe_flick_summary">在字母键上向上轻扫可输入对应数字。Q 到 P 依次为 1 到 0。已经有上滑动作的按键（包括英文大小写切换和注音滑动输入）保持不变。手指横跨多个按键的滑行输入不会被接管。</string>
+    <string name="gboard_patches_key_swipe_symbols_title">其他字母输入符号</string>
+    <string name="gboard_patches_key_swipe_symbols_summary">开启字母上滑后，A S D F G H J K L Z X C V B N M 也会输入符号。最上面一行仍是 1 到 0。</string>
     <string name="gboard_clipboard_no_items">当前列表中没有剪贴内容</string>
     <string name="gboard_clipboard_no_unpinned">当前列表中没有未固定的剪贴内容</string>
     <string name="gboard_clipboard_select_all_toggle">编辑时添加全选按钮</string>
@@ -1222,6 +1231,8 @@
     <string name="gboard_patches_second_toolbar_toggle_ap_summary">在 Gboard 原工具栏新增切换按钮，点一下即可即时打开或收起第二排，无需关闭键盘重开。</string>
     <string name="gboard_patches_second_toolbar_toggle_ap_label">第二排工具栏</string>
     <string name="gboard_patches_second_toolbar_edit_buttons_title">编辑第二排按钮</string>
+    <string name="gboard_patches_second_toolbar_convenience_title">语音、翻译和常用语</string>
+    <string name="gboard_patches_second_toolbar_convenience_summary">用翻译和常用语替换第二排已选按钮。只有当 Gboard 工具列目录里已经有语音按钮时，才会一并加入语音。先打开一次键盘让目录刷新；若没有语音，请再点一次。</string>
     <string name="gboard_patches_second_toolbar_position_title">显示位置</string>
     <string name="gboard_patches_second_toolbar_position_summary">选择第二排工具栏要显示在原工具栏的上方或下方。</string>
     <string name="gboard_patches_second_toolbar_position_above">原工具栏上方</string>

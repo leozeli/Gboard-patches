@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -121,6 +122,24 @@ public final class GboardSecondToolbarSettingsFeature
                                             GboardPatchesSettingsContract.refresh(host);
                                         });
                             }
+                        }),
+                new GboardPatchesSettingsContract.ActionRow(
+                        GboardSettingsText.get(
+                                context, R.string.gboard_patches_second_toolbar_convenience_title),
+                        GboardSettingsText.get(
+                                context, R.string.gboard_patches_second_toolbar_convenience_summary),
+                        configureEnabled,
+                        () -> {
+                            ArrayList<String> catalogTokens = new ArrayList<>();
+                            for (GboardSecondToolbarConfig.CatalogEntry entry : snapshot.catalog) {
+                                if (entry != null) {
+                                    catalogTokens.add(entry.token);
+                                }
+                            }
+                            GboardSecondToolbarSettings.writeSelectedTokens(
+                                    context,
+                                    GboardSecondToolbarConfig.convenienceSelection(catalogTokens));
+                            GboardPatchesSettingsContract.refresh(host);
                         }));
 
         GboardPatchesSettingsContract.IntValueFormatter iconScaleFormatter =
