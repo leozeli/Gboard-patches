@@ -71,4 +71,20 @@ public final class GboardKeySwipeEdits {
         }
         return beforeCursor == null || !beforeCursor.endsWith(text);
     }
+
+    /**
+     * Whether the visible editor still needs the undo text. {@code extracted} is
+     * the editor's own text from {@code getExtractedText}. A null extract is not
+     * proof the text is showing, and {@code getTextBeforeCursor} is not consulted:
+     * that buffer stayed at the committed length after the view was cleared.
+     */
+    public static boolean needsEditorCommit(String text, String extracted) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        if (extracted == null) {
+            return true;
+        }
+        return !extracted.contains(text);
+    }
 }

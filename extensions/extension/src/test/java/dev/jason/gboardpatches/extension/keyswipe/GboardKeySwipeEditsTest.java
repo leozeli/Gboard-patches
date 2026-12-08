@@ -45,4 +45,13 @@ public final class GboardKeySwipeEditsTest {
         assertTrue(GboardKeySwipeEdits.needsReapply("hello", null));
         assertFalse(GboardKeySwipeEdits.needsReapply("", ""));
     }
+
+    @Test
+    public void cursorCacheDoesNotHideAnEmptyEditor() {
+        assertTrue(GboardKeySwipeEdits.needsEditorCommit("hello", ""));
+        assertTrue(GboardKeySwipeEdits.needsEditorCommit("hello", null));
+        assertFalse(GboardKeySwipeEdits.needsEditorCommit("hello", "hello"));
+        assertFalse(GboardKeySwipeEdits.needsEditorCommit("hello", "say hello"));
+        assertFalse(GboardKeySwipeEdits.needsEditorCommit("", ""));
+    }
 }

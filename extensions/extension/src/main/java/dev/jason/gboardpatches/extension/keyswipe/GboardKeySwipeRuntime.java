@@ -6,6 +6,8 @@ import android.inputmethodservice.InputMethodService;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.inputmethod.ExtractedText;
+import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 
 import java.lang.reflect.Array;
@@ -26,7 +28,8 @@ public final class GboardKeySwipeRuntime {
      * committed inside a Backspace gesture and leave the field empty.
      * Re-read after that window and commit again if the text is gone.
      */
-    private static final int UNDO_HOLD_DELAY_MS = 60;
+    /** After the ~20ms and ~300ms input resets seen on 18.5.4. */
+    private static final int UNDO_HOLD_DELAY_MS = 400;
 
     private static final GestureSession SESSION = new GestureSession();
     private static volatile GboardKeySwipeKeyProbe probe;
@@ -336,22 +339,19 @@ public final class GboardKeySwipeRuntime {
                     undo.addLast(text);
                     return;
                 }
-                CharSequence before = connection.getTextBeforeCursor(LOOKBEHIND, 0);
-                String seen = before == null ? null : before.toString();
-                if (!GboardKeySwipeEdits.needsReapply(text, seen)) {
-                    debug("undo hold len=" + text.length() + " present=true field="
-                            + (seen == null ? "null" : seen.length()));
-                    if (host != null) {
-                        host.postDelayed(this::logField, UNDO_HOLD_DELAY_MS);
-                    }
+                String cursor = cursorText(connection);
+                String extracted = extractedText(connection);
+                boolean commit = GboardKeySwipeEdits.needsEditorCommit(text, extracted);
+                debug("undo hold len=" + text.length()
+                        + " conn=" + System.identityHashCode(connection)
+                        + " cursor=" + lengthOf(cursor)
+                        + " extracted=" + lengthOf(extracted)
+                        + " commit=" + commit);
+                if (!commit) {
                     return;
                 }
                 boolean landed = commitUndo(connection, text);
-                debug("undo hold len=" + text.length() + " present=false reapply="
-                        + landed + " field=" + (seen == null ? "null" : seen.length()));
-                if (landed && host != null) {
-                    host.postDelayed(this::logField, UNDO_HOLD_DELAY_MS);
-                }
+                debug("undo reapply len=" + text.length() + " landed=" + landed);
                 if (!landed) {
                     undo.addLast(text);
                 }
@@ -366,35 +366,54 @@ public final class GboardKeySwipeRuntime {
                 InputMethodService service = findService(host);
                 InputConnection connection = service == null
                         ? null : service.getCurrentInputConnection();
-                CharSequence before = connection == null
-                        ? null : connection.getTextBeforeCursor(LOOKBEHIND, 0);
-                debug("undo later field=" + (before == null ? "null" : before.length()));
+                String cursor = connection == null ? null : cursorText(connection);
+                String extracted = connection == null ? null : extractedText(connection);
+                debug("undo later conn=" + (connection == null
+                        ? "null" : System.identityHashCode(connection))
+                        + " cursor=" + lengthOf(cursor)
+                        + " extracted=" + lengthOf(extracted));
             } catch (Throwable failure) {
                 debug("undo later failed " + failure.getClass().getSimpleName());
             }
         }
 
         private boolean commitUndo(InputConnection connection, String text) {
-            try {
-                connection.finishComposingText();
-            } catch (Throwable ignored) {
-                // Still try to commit.
-            }
-            connection.beginBatchEdit();
-            boolean reported;
-            try {
-                reported = connection.commitText(text, 1);
-            } finally {
-                connection.endBatchEdit();
-            }
-            int sample = Math.min(LOOKBEHIND, Math.max(text.length(), 1));
-            CharSequence before = connection.getTextBeforeCursor(sample, 0);
-            boolean landed = GboardKeySwipeEdits.undoLanded(
-                    text, before == null ? null : before.toString(), reported);
-            debug("undo commit len=" + text.length() + " reported=" + reported
-                    + " landed=" + landed + " field="
-                    + (before == null ? "null" : before.length()));
+            // Same call the letter flick uses. Batching and finishComposing update
+            // Gboard's cursor cache without changing the editor view.
+            boolean reported = connection.commitText(text, 1);
+            String cursor = cursorText(connection);
+            String extracted = extractedText(connection);
+            boolean landed = extracted != null
+                    && !GboardKeySwipeEdits.needsEditorCommit(text, extracted);
+            debug("undo commit len=" + text.length()
+                    + " conn=" + System.identityHashCode(connection)
+                    + " reported=" + reported
+                    + " cursor=" + lengthOf(cursor)
+                    + " extracted=" + lengthOf(extracted)
+                    + " landed=" + landed);
             return landed;
+        }
+
+        private static String cursorText(InputConnection connection) {
+            CharSequence before = connection.getTextBeforeCursor(LOOKBEHIND, 0);
+            return before == null ? null : before.toString();
+        }
+
+        private static String extractedText(InputConnection connection) {
+            ExtractedTextRequest request = new ExtractedTextRequest();
+            request.token = 1;
+            request.flags = 0;
+            request.hintMaxLines = 4;
+            request.hintMaxChars = LOOKBEHIND;
+            ExtractedText extracted = connection.getExtractedText(request, 0);
+            if (extracted == null || extracted.text == null) {
+                return null;
+            }
+            return extracted.text.toString();
+        }
+
+        private static String lengthOf(String value) {
+            return value == null ? "null" : Integer.toString(value.length());
         }
 
         private void captureEditor(View view) {
