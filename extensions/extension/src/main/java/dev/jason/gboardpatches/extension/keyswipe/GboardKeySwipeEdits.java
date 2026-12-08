@@ -60,4 +60,15 @@ public final class GboardKeySwipeEdits {
         }
         return reported;
     }
+
+    /**
+     * True when a follow-up read no longer shows {@code text} before the cursor.
+     * A null read counts as missing so the caller tries again.
+     */
+    public static boolean needsReapply(String text, String beforeCursor) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        return beforeCursor == null || !beforeCursor.endsWith(text);
+    }
 }

@@ -21,6 +21,12 @@ public final class GboardKeySwipeRuntime {
     private static final String TAG = "GboardPatches";
     private static final int UNDO_LIMIT = 20;
     private static final int LOOKBEHIND = 512;
+    /**
+     * 18.5.4 can reset the input context a few milliseconds after text is
+     * committed inside a Backspace gesture and leave the field empty.
+     * Re-read after that window and commit again if the text is gone.
+     */
+    private static final int UNDO_HOLD_DELAY_MS = 60;
 
     private static final GestureSession SESSION = new GestureSession();
     private static volatile GboardKeySwipeKeyProbe probe;
@@ -308,15 +314,87 @@ public final class GboardKeySwipeRuntime {
             if (text == null || text.isEmpty()) {
                 return;
             }
-            boolean reported = connection.commitText(text, 1);
-            CharSequence before = connection.getTextBeforeCursor(
-                    Math.min(LOOKBEHIND, Math.max(text.length(), 1)), 0);
-            boolean landed = GboardKeySwipeEdits.undoLanded(
-                    text, before == null ? null : before.toString(), reported);
-            debug("undo len=" + text.length() + " reported=" + reported + " landed=" + landed);
-            if (!landed) {
+            boolean landed = commitUndo(connection, text);
+            debug("undo len=" + text.length() + " landed=" + landed);
+            View target = host;
+            if (target == null) {
+                if (!landed) {
+                    undo.addLast(text);
+                }
+                return;
+            }
+            target.postDelayed(() -> holdUndo(text), UNDO_HOLD_DELAY_MS);
+        }
+
+        private void holdUndo(String text) {
+            try {
+                InputMethodService service = findService(host);
+                InputConnection connection = service == null
+                        ? null : service.getCurrentInputConnection();
+                if (connection == null) {
+                    debug("undo hold len=" + text.length() + " connection=false");
+                    undo.addLast(text);
+                    return;
+                }
+                CharSequence before = connection.getTextBeforeCursor(LOOKBEHIND, 0);
+                String seen = before == null ? null : before.toString();
+                if (!GboardKeySwipeEdits.needsReapply(text, seen)) {
+                    debug("undo hold len=" + text.length() + " present=true field="
+                            + (seen == null ? "null" : seen.length()));
+                    if (host != null) {
+                        host.postDelayed(this::logField, UNDO_HOLD_DELAY_MS);
+                    }
+                    return;
+                }
+                boolean landed = commitUndo(connection, text);
+                debug("undo hold len=" + text.length() + " present=false reapply="
+                        + landed + " field=" + (seen == null ? "null" : seen.length()));
+                if (landed && host != null) {
+                    host.postDelayed(this::logField, UNDO_HOLD_DELAY_MS);
+                }
+                if (!landed) {
+                    undo.addLast(text);
+                }
+            } catch (Throwable failure) {
+                debug("undo hold failed " + failure.getClass().getSimpleName());
                 undo.addLast(text);
             }
+        }
+
+        private void logField() {
+            try {
+                InputMethodService service = findService(host);
+                InputConnection connection = service == null
+                        ? null : service.getCurrentInputConnection();
+                CharSequence before = connection == null
+                        ? null : connection.getTextBeforeCursor(LOOKBEHIND, 0);
+                debug("undo later field=" + (before == null ? "null" : before.length()));
+            } catch (Throwable failure) {
+                debug("undo later failed " + failure.getClass().getSimpleName());
+            }
+        }
+
+        private boolean commitUndo(InputConnection connection, String text) {
+            try {
+                connection.finishComposingText();
+            } catch (Throwable ignored) {
+                // Still try to commit.
+            }
+            connection.beginBatchEdit();
+            boolean reported;
+            try {
+                reported = connection.commitText(text, 1);
+            } finally {
+                connection.endBatchEdit();
+            }
+            int sample = Math.min(LOOKBEHIND, Math.max(text.length(), 1));
+            CharSequence before = connection.getTextBeforeCursor(sample, 0);
+            boolean landed = GboardKeySwipeEdits.undoLanded(
+                    text, before == null ? null : before.toString(), reported);
+            debug("undo commit len=" + text.length() + " reported=" + reported
+                    + " landed=" + landed + " field="
+                    + (before == null ? "null" : before.length()));
+            return landed;
         }
 
         private void captureEditor(View view) {

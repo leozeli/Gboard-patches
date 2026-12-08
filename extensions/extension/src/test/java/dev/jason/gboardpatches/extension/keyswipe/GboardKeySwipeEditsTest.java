@@ -36,4 +36,13 @@ public final class GboardKeySwipeEditsTest {
         assertTrue(GboardKeySwipeEdits.undoLanded("hello", null, true));
         assertFalse(GboardKeySwipeEdits.undoLanded("hello", null, false));
     }
+
+    @Test
+    public void textThatDisappearsAfterASuccessfulCommitNeedsAnotherApply() {
+        assertFalse(GboardKeySwipeEdits.needsReapply("hello", "hello"));
+        assertFalse(GboardKeySwipeEdits.needsReapply("hello", "say hello"));
+        assertTrue(GboardKeySwipeEdits.needsReapply("hello", ""));
+        assertTrue(GboardKeySwipeEdits.needsReapply("hello", null));
+        assertFalse(GboardKeySwipeEdits.needsReapply("", ""));
+    }
 }
