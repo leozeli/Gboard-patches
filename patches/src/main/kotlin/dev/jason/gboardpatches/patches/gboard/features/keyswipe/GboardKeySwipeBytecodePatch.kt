@@ -26,6 +26,13 @@ internal val gboardKeySwipeBytecodePatch = bytecodePatch(
             returnType = DISPATCH_TOUCH_EVENT_RETURN,
             parameterTypes = listOf(MOTION_EVENT_TYPE),
         ).applyKeySwipeTouchInterceptor()
+
+        findMutableMethodOrThrow(
+            classType = INPUT_SERVICE_CLASS,
+            name = INPUT_EVENT_NAME,
+            returnType = INPUT_EVENT_RETURN,
+            parameterTypes = listOf(INPUT_EVENT_TYPE),
+        ).applyKeySwipeInputObserver()
     }
 }
 
@@ -59,6 +66,22 @@ internal fun MutableMethod.applyKeySwipeTouchInterceptor() {
     )
 }
 
+internal fun MutableMethod.applyKeySwipeInputObserver() {
+    val abi = RuntimeAbiCatalog.abi(RuntimeCallId.KEY_SWIPE_RUNTIME_NOTE_INPUT)
+    val instructions = implementation?.instructions
+        ?: error("No instructions in $definingClass->$name")
+    val existing = instructions.count { it.isMethodReference(abi.reference) }
+    if (existing > 0) {
+        check(existing == 1) { "Malformed key swipe input observer in $definingClass->$name" }
+        return
+    }
+    addInstructions(0, RuntimeCallEmitter.invoke(RuntimeCallId.KEY_SWIPE_RUNTIME_NOTE_INPUT, "p1"))
+}
+
+private const val INPUT_SERVICE_CLASS = "Lphr;"
+private const val INPUT_EVENT_NAME = "dG"
+private const val INPUT_EVENT_TYPE = "Lohe;"
+private const val INPUT_EVENT_RETURN = "V"
 private const val KEYBOARD_VIEW_HOLDER_CLASS =
     "Lcom/google/android/libraries/inputmethod/keyboard/impl/KeyboardViewHolder;"
 private const val DISPATCH_TOUCH_EVENT_NAME = "dispatchTouchEvent"

@@ -8,7 +8,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.InputConnection;
 
+import java.lang.reflect.Array;
 import java.util.ArrayDeque;
+
+import dev.jason.gboardpatches.extension.shiftdelete.GboardShiftDeleteEventBinding;
 
 /**
  * Keyboard-holder touch entry for backspace swipes and letter flicks. The method
@@ -22,6 +25,7 @@ public final class GboardKeySwipeRuntime {
     private static final GestureSession SESSION = new GestureSession();
     private static volatile GboardKeySwipeKeyProbe probe;
     private static volatile ClassLoader probeLoader;
+    private static volatile GboardShiftDeleteEventBinding inputBinding;
     private static volatile boolean loggedFailure;
 
     private GboardKeySwipeRuntime() {
@@ -43,21 +47,44 @@ public final class GboardKeySwipeRuntime {
         }
     }
 
+    /**
+     * Input-pipeline hook. Backspace is key code 67 there even when the soft-key
+     * metadata press code is not 67, which is what shift-delete already consumes.
+     */
+    public static void noteInput(Object event) {
+        if (event == null) {
+            return;
+        }
+        try {
+            SESSION.noteInput(event);
+        } catch (Throwable failure) {
+            debug("noteInput failed " + failure.getClass().getSimpleName());
+        }
+    }
+
     /** Visible for tests that need a fresh undo stack. */
     static void resetForTests() {
         SESSION.clear();
         probe = null;
         probeLoader = null;
+        inputBinding = null;
+    }
+
+    private static void debug(String message) {
+        Log.i(TAG, "keyswipe " + message);
     }
 
     private static final class GestureSession {
         private final GboardKeySwipeTracker tracker = new GboardKeySwipeTracker();
         private final ArrayDeque<String> undo = new ArrayDeque<>();
+        private View host;
         private View key;
+        private boolean fingerDown;
         private float downX;
         private float downY;
         private String textAtDown;
         private String selectedAtDown;
+        private boolean loggedForeignInput;
         private boolean backspaceEnabled;
         private boolean flickEnabled;
         private boolean symbols;
@@ -82,9 +109,38 @@ public final class GboardKeySwipeRuntime {
 
         void abandon() {
             tracker.abandon();
+            fingerDown = false;
             key = null;
             textAtDown = null;
             selectedAtDown = null;
+        }
+
+        void noteInput(Object event) throws ReflectiveOperationException {
+            if (!fingerDown || !backspaceEnabled) {
+                return;
+            }
+            GboardShiftDeleteEventBinding binding = inputBinding(event);
+            Object type = binding.action.get(event);
+            String action = type instanceof Enum<?> kind ? kind.name() : null;
+            int code = firstCode(binding, event);
+            boolean backspace = GboardKeySwipePolicy.isBackspaceEvent(action, code);
+            if (!backspace && loggedForeignInput) {
+                return;
+            }
+            if (!backspace) {
+                loggedForeignInput = true;
+            }
+            debug("noteInput action=" + action + " code=" + code + " backspace=" + backspace);
+            if (!backspace) {
+                return;
+            }
+            boolean adopted = !tracker.isTrackingBackspace();
+            tracker.promoteToBackspace();
+            if (textAtDown == null && host != null) {
+                captureEditor(host);
+            }
+            debug("adopted=" + adopted + " tracking=" + tracker.isTrackingBackspace()
+                    + " snap=" + snap() + " undoSize=" + undo.size());
         }
 
         void clear() {
@@ -93,7 +149,9 @@ public final class GboardKeySwipeRuntime {
         }
 
         private boolean down(View view, MotionEvent event) throws ReflectiveOperationException {
+            host = view;
             key = null;
+            fingerDown = false;
             Context context = view.getContext();
             backspaceEnabled = GboardKeySwipeSettings.readBackspaceEnabled(context);
             flickEnabled = GboardKeySwipeSettings.readFlickEnabled(context);
@@ -111,26 +169,26 @@ public final class GboardKeySwipeRuntime {
             GboardKeySwipePolicy.KeyInfo info = resolved.describe(hit);
             GboardKeySwipeTracker.Result result = tracker.down(
                     info, backspaceEnabled, flickEnabled, symbols);
-            if (!result.tracking) {
-                key = null;
-                textAtDown = null;
-                selectedAtDown = null;
-                return false;
-            }
+            fingerDown = true;
+            loggedForeignInput = false;
             key = hit;
             downX = event.getX();
             downY = event.getY();
-            if (info.kind == GboardKeySwipePolicy.Kind.DELETE) {
+            if (info.kind == GboardKeySwipePolicy.Kind.DELETE
+                    || (!result.tracking && backspaceEnabled)) {
                 captureEditor(view);
             } else {
                 textAtDown = null;
                 selectedAtDown = null;
             }
+            debug("down kind=" + info.kind + " code=" + info.pressCode
+                    + " letter=" + info.letter + " tracking=" + result.tracking
+                    + " x=" + (int) downX + " snap=" + snap());
             return false;
         }
 
         private boolean move(View view, MotionEvent event) {
-            if (key == null) {
+            if (!fingerDown) {
                 return false;
             }
             float density = density(view);
@@ -141,26 +199,34 @@ public final class GboardKeySwipeRuntime {
                     GboardKeySwipePolicy.undoArmDistance(view.getWidth(), downX, density),
                     GboardKeySwipePolicy.DELETE_STEP_DP * density,
                     GboardKeySwipePolicy.FLICK_MAX_DX_DP * density);
-            if (result.cancelKey) {
+            if (result.cancelKey && key != null) {
                 cancelKey(key, event);
+                debug("arm dx=" + (int) (event.getX() - downX)
+                        + " dy=" + (int) (event.getY() - downY)
+                        + " deleteSlop=" + (int) (GboardKeySwipePolicy.ARM_SLOP_DP * density)
+                        + " undoSlop=" + (int) GboardKeySwipePolicy.undoArmDistance(
+                                view.getWidth(), downX, density)
+                        + " undoSize=" + undo.size());
             }
-            if (!result.consume) {
-                return false;
-            }
-            return true;
+            return result.consume;
         }
 
         private boolean up(View view) {
+            fingerDown = false;
             return finish(view, tracker.up());
         }
 
         private boolean finishCancelled(View view) {
+            fingerDown = false;
             return finish(view, tracker.cancel());
         }
 
         private boolean finish(View view, GboardKeySwipeTracker.Result result) {
             View target = key;
             key = null;
+            debug("finish effect=" + result.effect + " units=" + result.deleteUnits
+                    + " undoSize=" + undo.size() + " snap=" + snap()
+                    + " consume=" + result.consume);
             if (!result.consume) {
                 return false;
             }
@@ -245,8 +311,10 @@ public final class GboardKeySwipeRuntime {
             boolean reported = connection.commitText(text, 1);
             CharSequence before = connection.getTextBeforeCursor(
                     Math.min(LOOKBEHIND, Math.max(text.length(), 1)), 0);
-            if (!GboardKeySwipeEdits.undoLanded(
-                    text, before == null ? null : before.toString(), reported)) {
+            boolean landed = GboardKeySwipeEdits.undoLanded(
+                    text, before == null ? null : before.toString(), reported);
+            debug("undo len=" + text.length() + " reported=" + reported + " landed=" + landed);
+            if (!landed) {
                 undo.addLast(text);
             }
         }
@@ -283,7 +351,33 @@ public final class GboardKeySwipeRuntime {
             while (undo.size() > UNDO_LIMIT) {
                 undo.removeFirst();
             }
+            debug("pushUndo len=" + text.length() + " undoSize=" + undo.size());
         }
+
+        private String snap() {
+            return textAtDown == null ? "null" : Integer.toString(textAtDown.length());
+        }
+
+        private static int firstCode(GboardShiftDeleteEventBinding binding, Object event)
+                throws ReflectiveOperationException {
+            Object data = binding.entries.get(event);
+            if (data == null || Array.getLength(data) == 0) {
+                return 0;
+            }
+            Object entry = Array.get(data, 0);
+            return entry == null ? 0 : binding.code.getInt(entry);
+        }
+    }
+
+    private static GboardShiftDeleteEventBinding inputBinding(Object event)
+            throws ReflectiveOperationException {
+        GboardShiftDeleteEventBinding cached = inputBinding;
+        if (cached != null && cached.eventType == event.getClass()) {
+            return cached;
+        }
+        cached = GboardShiftDeleteEventBinding.resolve(event.getClass());
+        inputBinding = cached;
+        return cached;
     }
 
     private static GboardKeySwipeKeyProbe probe(View view) throws ReflectiveOperationException {

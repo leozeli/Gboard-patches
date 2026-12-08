@@ -1548,6 +1548,7 @@
           "order": 1980,
           "required_bindings": [],
           "runtime_calls": [
+            "KEY_SWIPE_RUNTIME_NOTE_INPUT",
             "KEY_SWIPE_RUNTIME_ON_TOUCH"
           ]
         }

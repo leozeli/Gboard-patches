@@ -119,6 +119,30 @@ public final class GboardKeySwipeTracker {
         return idle();
     }
 
+    /**
+     * The finger is already down, but key metadata did not say "delete".
+     * A later input event with the backspace key code can still adopt it.
+     * Keeps the original down point so the whole swipe counts.
+     */
+    public boolean isTrackingBackspace() {
+        return tracking && kind == GboardKeySwipePolicy.Kind.DELETE;
+    }
+
+    public void promoteToBackspace() {
+        if (tracking && kind == GboardKeySwipePolicy.Kind.LETTER) {
+            return;
+        }
+        if (tracking && kind == GboardKeySwipePolicy.Kind.DELETE) {
+            return;
+        }
+        tracking = true;
+        kind = GboardKeySwipePolicy.Kind.DELETE;
+        abandoned = false;
+        armed = false;
+        direction = Direction.NONE;
+        deleteUnits = 0;
+    }
+
     /** Drops the gesture without deleting or undoing. */
     public void abandon() {
         reset();

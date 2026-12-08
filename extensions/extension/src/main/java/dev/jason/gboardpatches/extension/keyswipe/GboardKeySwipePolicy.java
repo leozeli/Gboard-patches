@@ -38,12 +38,27 @@ public final class GboardKeySwipePolicy {
         public final Kind kind;
         public final String letter;
         public final boolean slideUpAlreadyDefined;
+        /** Press code read from key metadata, or 0 when the caller did not have one. */
+        public final int pressCode;
 
         public KeyInfo(Kind kind, String letter, boolean slideUpAlreadyDefined) {
+            this(kind, letter, slideUpAlreadyDefined, 0);
+        }
+
+        public KeyInfo(Kind kind, String letter, boolean slideUpAlreadyDefined, int pressCode) {
             this.kind = kind == null ? Kind.NONE : kind;
             this.letter = letter;
             this.slideUpAlreadyDefined = slideUpAlreadyDefined;
+            this.pressCode = pressCode;
         }
+    }
+
+    /** Input-pipeline backspace. Shift-delete already sees this code on 18.5.4. */
+    public static boolean isBackspaceEvent(String action, int code) {
+        if (code != DELETE_KEY_CODE || action == null) {
+            return false;
+        }
+        return "DOWN".equals(action) || "PRESS".equals(action) || "UP".equals(action);
     }
 
     private GboardKeySwipePolicy() {
@@ -52,16 +67,16 @@ public final class GboardKeySwipePolicy {
     public static KeyInfo classify(int pressKeyCode, String pressPayload, String primaryLabel,
             boolean slideUpAlreadyDefined) {
         if (pressKeyCode == DELETE_KEY_CODE) {
-            return new KeyInfo(Kind.DELETE, null, slideUpAlreadyDefined);
+            return new KeyInfo(Kind.DELETE, null, slideUpAlreadyDefined, pressKeyCode);
         }
         String letter = singleLetter(pressPayload);
         if (letter == null) {
             letter = singleLetter(primaryLabel);
         }
         if (letter == null) {
-            return KeyInfo.NONE;
+            return new KeyInfo(Kind.NONE, null, slideUpAlreadyDefined, pressKeyCode);
         }
-        return new KeyInfo(Kind.LETTER, letter, slideUpAlreadyDefined);
+        return new KeyInfo(Kind.LETTER, letter, slideUpAlreadyDefined, pressKeyCode);
     }
 
     /**

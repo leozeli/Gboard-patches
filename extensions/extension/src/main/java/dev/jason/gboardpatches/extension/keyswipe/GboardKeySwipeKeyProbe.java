@@ -26,6 +26,7 @@ final class GboardKeySwipeKeyProbe {
     private final Field metadataField;
     private final Field labelField;
     private final Method exactAction;
+    private final Method fallbackAction;
     private final Field entriesField;
     private final Field keyCodeField;
     private final Field payloadField;
@@ -41,6 +42,13 @@ final class GboardKeySwipeKeyProbe {
         metadataField = softKeyViewClass.getDeclaredField("e");
         labelField = metadataClass.getDeclaredField("i");
         exactAction = metadataClass.getDeclaredMethod("g", actionType);
+        Method fallback = null;
+        try {
+            fallback = metadataClass.getDeclaredMethod("h", actionType);
+        } catch (NoSuchMethodException ignored) {
+            fallback = null;
+        }
+        fallbackAction = fallback;
         entriesField = actionDef.getDeclaredField("f");
         keyCodeField = entry.getDeclaredField("c");
         payloadField = entry.getDeclaredField("e");
@@ -49,6 +57,9 @@ final class GboardKeySwipeKeyProbe {
         metadataField.setAccessible(true);
         labelField.setAccessible(true);
         exactAction.setAccessible(true);
+        if (fallbackAction != null) {
+            fallbackAction.setAccessible(true);
+        }
         entriesField.setAccessible(true);
         keyCodeField.setAccessible(true);
         payloadField.setAccessible(true);
@@ -83,9 +94,12 @@ final class GboardKeySwipeKeyProbe {
                 return GboardKeySwipePolicy.KeyInfo.NONE;
             }
             Object press = exactAction.invoke(metadata, pressAction);
+            if (press == null && fallbackAction != null) {
+                press = fallbackAction.invoke(metadata, pressAction);
+            }
             Object slideUp = exactAction.invoke(metadata, slideUpAction);
             return GboardKeySwipePolicy.classify(
-                    firstKeyCode(press),
+                    pressCode(press),
                     firstPayload(press),
                     primaryLabel(metadata),
                     slideUp != null);
@@ -94,9 +108,25 @@ final class GboardKeySwipeKeyProbe {
         }
     }
 
-    private int firstKeyCode(Object action) throws ReflectiveOperationException {
-        Object entry = firstEntry(action);
-        return entry == null ? 0 : keyCodeField.getInt(entry);
+    private int pressCode(Object action) throws ReflectiveOperationException {
+        Object entries = action == null ? null : entriesField.get(action);
+        if (!(entries instanceof List<?> list) || list.isEmpty()) {
+            return 0;
+        }
+        int first = 0;
+        for (Object entry : list) {
+            if (entry == null) {
+                continue;
+            }
+            int code = keyCodeField.getInt(entry);
+            if (code == GboardKeySwipePolicy.DELETE_KEY_CODE) {
+                return code;
+            }
+            if (first == 0) {
+                first = code;
+            }
+        }
+        return first;
     }
 
     private String firstPayload(Object action) throws ReflectiveOperationException {

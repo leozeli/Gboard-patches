@@ -73,6 +73,28 @@ public final class GboardKeySwipeTrackerTest {
     }
 
     @Test
+    public void backspaceLearnedFromTheInputEventStillUndoesTheSameFinger() {
+        GboardKeySwipeTracker tracker = new GboardKeySwipeTracker();
+        GboardKeySwipePolicy.KeyInfo unknown = new GboardKeySwipePolicy.KeyInfo(
+                GboardKeySwipePolicy.Kind.NONE, null, false, -10045);
+        assertFalse(tracker.down(unknown, true, true, true).tracking);
+        tracker.promoteToBackspace();
+        assertTrue(tracker.isTrackingBackspace());
+        assertTrue(tracker.move(20f, 1f, SLOP, 16f, STEP, MAX_DX).consume);
+        assertEquals(GboardKeySwipeTracker.Effect.UNDO, tracker.up().effect);
+    }
+
+    @Test
+    public void backspaceEventDoesNotStealALetterFlick() {
+        GboardKeySwipeTracker tracker = new GboardKeySwipeTracker();
+        assertTrue(tracker.down(letter("q", false), true, true, false).tracking);
+        tracker.promoteToBackspace();
+        assertFalse(tracker.isTrackingBackspace());
+        tracker.move(0f, -SLOP - 2f, SLOP, 16f, STEP, MAX_DX);
+        assertEquals(GboardKeySwipeTracker.Effect.INSERT, tracker.up().effect);
+    }
+
+    @Test
     public void shortRightSwipeUndoesWhenTheDeleteKeyIsAgainstTheEdge() {
         float deleteSlop = 36f;
         float undoSlop = 12f;

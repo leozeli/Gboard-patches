@@ -9,6 +9,16 @@ import org.junit.Test;
 
 public final class GboardKeySwipePolicyTest {
     @Test
+    public void inputPipelineBackspaceIsKeyCode67DownOrPress() {
+        assertTrue(GboardKeySwipePolicy.isBackspaceEvent("DOWN", 67));
+        assertTrue(GboardKeySwipePolicy.isBackspaceEvent("PRESS", 67));
+        assertFalse(GboardKeySwipePolicy.isBackspaceEvent("PRESS", 112));
+        assertFalse(GboardKeySwipePolicy.isBackspaceEvent("DOWN", -0x2730));
+        assertEquals(67, GboardKeySwipePolicy.classify(
+                67, null, null, false).pressCode);
+    }
+
+    @Test
     public void deleteKeyIsRecognizedByKeyCodeNotByResourceId() {
         GboardKeySwipePolicy.KeyInfo delete = GboardKeySwipePolicy.classify(
                 GboardKeySwipePolicy.DELETE_KEY_CODE, null, null, false);
