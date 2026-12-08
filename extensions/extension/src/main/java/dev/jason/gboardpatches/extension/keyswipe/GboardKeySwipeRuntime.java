@@ -69,8 +69,8 @@ public final class GboardKeySwipeRuntime {
         }
         try {
             SESSION.noteInput(event);
-        } catch (Throwable failure) {
-            debug("noteInput failed " + failure.getClass().getSimpleName());
+        } catch (Throwable ignored) {
+            // A bad input event must not escape the IME pipeline.
         }
     }
 
@@ -80,10 +80,6 @@ public final class GboardKeySwipeRuntime {
         probe = null;
         probeLoader = null;
         inputBinding = null;
-    }
-
-    private static void debug(String message) {
-        Log.i(TAG, "keyswipe " + message);
     }
 
     private static final class GestureSession {
@@ -98,7 +94,6 @@ public final class GboardKeySwipeRuntime {
         private float downY;
         private String textAtDown;
         private String selectedAtDown;
-        private boolean loggedForeignInput;
         private boolean backspaceEnabled;
         private boolean flickEnabled;
         private boolean symbols;
@@ -138,24 +133,13 @@ public final class GboardKeySwipeRuntime {
             Object type = binding.action.get(event);
             String action = type instanceof Enum<?> kind ? kind.name() : null;
             int code = firstCode(binding, event);
-            boolean backspace = GboardKeySwipePolicy.isBackspaceEvent(action, code);
-            if (!backspace && loggedForeignInput) {
+            if (!GboardKeySwipePolicy.isBackspaceEvent(action, code)) {
                 return;
             }
-            if (!backspace) {
-                loggedForeignInput = true;
-            }
-            debug("noteInput action=" + action + " code=" + code + " backspace=" + backspace);
-            if (!backspace) {
-                return;
-            }
-            boolean adopted = !tracker.isTrackingBackspace();
             tracker.promoteToBackspace();
             if (textAtDown == null && host != null) {
                 captureEditor(host);
             }
-            debug("adopted=" + adopted + " tracking=" + tracker.isTrackingBackspace()
-                    + " snap=" + snap() + " undoSize=" + undo.size());
         }
 
         void clear() {
@@ -187,7 +171,6 @@ public final class GboardKeySwipeRuntime {
             GboardKeySwipeTracker.Result result = tracker.down(
                     info, backspaceEnabled, flickEnabled, symbols);
             fingerDown = true;
-            loggedForeignInput = false;
             key = hit;
             downX = event.getX();
             downY = event.getY();
@@ -198,9 +181,6 @@ public final class GboardKeySwipeRuntime {
                 textAtDown = null;
                 selectedAtDown = null;
             }
-            debug("down kind=" + info.kind + " code=" + info.pressCode
-                    + " letter=" + info.letter + " tracking=" + result.tracking
-                    + " x=" + (int) downX + " snap=" + snap());
             return false;
         }
 
@@ -218,12 +198,6 @@ public final class GboardKeySwipeRuntime {
                     GboardKeySwipePolicy.FLICK_MAX_DX_DP * density);
             if (result.cancelKey) {
                 releaseHolder(view, event);
-                debug("arm dx=" + (int) (event.getX() - downX)
-                        + " dy=" + (int) (event.getY() - downY)
-                        + " deleteSlop=" + (int) (GboardKeySwipePolicy.ARM_SLOP_DP * density)
-                        + " undoSlop=" + (int) GboardKeySwipePolicy.undoArmDistance(
-                                view.getWidth(), downX, density)
-                        + " undoSize=" + undo.size());
             }
             return result.consume;
         }
@@ -241,9 +215,6 @@ public final class GboardKeySwipeRuntime {
         private boolean finish(View view, GboardKeySwipeTracker.Result result) {
             View target = key;
             key = null;
-            debug("finish effect=" + result.effect + " units=" + result.deleteUnits
-                    + " undoSize=" + undo.size() + " snap=" + snap()
-                    + " consume=" + result.consume);
             if (!result.consume) {
                 return false;
             }
@@ -274,9 +245,8 @@ public final class GboardKeySwipeRuntime {
             RELEASING.set(Boolean.TRUE);
             try {
                 holder.dispatchTouchEvent(cancel);
-                debug("release holder");
-            } catch (Throwable failure) {
-                debug("release failed " + failure.getClass().getSimpleName());
+            } catch (Throwable ignored) {
+                // The rest of the gesture is still consumed.
             } finally {
                 RELEASING.remove();
                 cancel.recycle();
@@ -363,11 +333,9 @@ public final class GboardKeySwipeRuntime {
             View target = host;
             if (target == null) {
                 undo.addLast(text);
-                debug("undo schedule len=" + text.length() + " host=false");
                 return;
             }
             int generation = undoGeneration;
-            debug("undo schedule len=" + text.length() + " generation=" + generation);
             target.post(() -> verifyUndo(text, generation, 0));
         }
 
@@ -378,8 +346,6 @@ public final class GboardKeySwipeRuntime {
          */
         private void verifyUndo(String text, int generation, int completedAttempts) {
             if (generation != undoGeneration) {
-                debug("undo stale generation=" + generation
-                        + " completed=" + completedAttempts);
                 if (completedAttempts == 0) {
                     undo.addLast(text);
                 }
@@ -390,34 +356,18 @@ public final class GboardKeySwipeRuntime {
                 InputConnection connection = service == null
                         ? null : service.getCurrentInputConnection();
                 if (connection == null) {
-                    debug("undo verify completed=" + completedAttempts + " connection=false");
                     undo.addLast(text);
                     return;
                 }
-                String cursor = cursorText(connection);
                 String extracted = extractedText(connection);
-                boolean again = GboardKeySwipeEdits.scheduleAnotherUndo(
-                        completedAttempts, text, extracted);
-                debug("undo verify completed=" + completedAttempts
-                        + " conn=" + System.identityHashCode(connection)
-                        + " cursor=" + lengthOf(cursor)
-                        + " extracted=" + lengthOf(extracted)
-                        + " again=" + again);
-                if (!again) {
+                if (!GboardKeySwipeEdits.scheduleAnotherUndo(
+                        completedAttempts, text, extracted)) {
                     if (GboardKeySwipeEdits.needsEditorCommit(text, extracted)) {
-                        debug("undo giveup len=" + text.length()
-                                + " extracted=" + lengthOf(extracted));
                         undo.addLast(text);
-                    } else {
-                        debug("undo stuck len=" + text.length()
-                                + " extracted=" + lengthOf(extracted));
                     }
                     return;
                 }
-                boolean reported = connection.commitText(text, 1);
-                debug("undo commit attempt=" + (completedAttempts + 1)
-                        + " reported=" + reported
-                        + " conn=" + System.identityHashCode(connection));
+                connection.commitText(text, 1);
                 View target = host;
                 if (target == null) {
                     undo.addLast(text);
@@ -426,15 +376,9 @@ public final class GboardKeySwipeRuntime {
                 target.postDelayed(
                         () -> verifyUndo(text, generation, completedAttempts + 1),
                         GboardKeySwipeEdits.UNDO_VERIFY_DELAY_MS);
-            } catch (Throwable failure) {
-                debug("undo verify failed " + failure.getClass().getSimpleName());
+            } catch (Throwable ignored) {
                 undo.addLast(text);
             }
-        }
-
-        private static String cursorText(InputConnection connection) {
-            CharSequence before = connection.getTextBeforeCursor(LOOKBEHIND, 0);
-            return before == null ? null : before.toString();
         }
 
         private static String extractedText(InputConnection connection) {
@@ -448,10 +392,6 @@ public final class GboardKeySwipeRuntime {
                 return null;
             }
             return extracted.text.toString();
-        }
-
-        private static String lengthOf(String value) {
-            return value == null ? "null" : Integer.toString(value.length());
         }
 
         private void captureEditor(View view) {
@@ -486,11 +426,6 @@ public final class GboardKeySwipeRuntime {
             while (undo.size() > UNDO_LIMIT) {
                 undo.removeFirst();
             }
-            debug("pushUndo len=" + text.length() + " undoSize=" + undo.size());
-        }
-
-        private String snap() {
-            return textAtDown == null ? "null" : Integer.toString(textAtDown.length());
         }
 
         private static int firstCode(GboardShiftDeleteEventBinding binding, Object event)
